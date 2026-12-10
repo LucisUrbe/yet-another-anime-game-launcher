@@ -20,7 +20,7 @@ import {
 import { Config } from "@config";
 import { disableUnityFeature } from "./unity";
 import { Wine } from "@wine";
-import { DXMT_FILES, DXVK_FILES } from "src/downloadable-resource";
+import { DXMT_FILES, getDXMTArchitecture } from "src/downloadable-resource";
 
 export async function putLocal(url: string, dest: string) {
   return await writeBinary(dest, await (await fetch(url)).arrayBuffer());
@@ -34,45 +34,57 @@ export async function putLocal(url: string, dest: string) {
 const activeSessions = new Set<string>();
 const sharedRuntimeLock = createMutex();
 
-async function applySharedRuntimePatch(server: Server, system32Dir: string) {
+async function applySharedRuntimePatch(
+  wine: Wine,
+  server: Server,
+  system32Dir: string
+) {
   await sharedRuntimeLock(async () => {
     activeSessions.add(server.id);
+    const architecture = getDXMTArchitecture(wine);
+    const windowsDir = `./dxmt/${architecture}-windows`;
     for (const f of DXMT_FILES) {
-      const wineLibPath = resolve(`./wine/lib/wine/x86_64-windows/${f}`);
+      const wineLibPath = resolve(
+        `./wine/lib/wine/${architecture}-windows/${f}`
+      );
       // A leftover .bak already holds the original builtin; keep it.
       if (!(await fileOrDirExists(wineLibPath + ".bak"))) {
         await forceMove(wineLibPath, wineLibPath + ".bak");
       }
-      await cpIfChanged(`./dxmt/${f}`, wineLibPath);
+      await cpIfChanged(join(windowsDir, f), wineLibPath);
     }
 
     // winemetal files always go to Wine lib directories
     await cpIfChanged(
-      `./dxmt/winemetal.dll`,
-      resolve("./wine/lib/wine/x86_64-windows/winemetal.dll")
+      join(windowsDir, "winemetal.dll"),
+      resolve(`./wine/lib/wine/${architecture}-windows/winemetal.dll`)
     );
     await cpIfChanged(
-      `./dxmt/winemetal.so`,
-      resolve("./wine/lib/wine/x86_64-unix/winemetal.so")
+      `./dxmt/${architecture}-unix/winemetal.so`,
+      resolve(`./wine/lib/wine/${architecture}-unix/winemetal.so`)
     );
 
     // winemetal.dll also to system32 for both native and builtin
     await cpIfChanged(
-      `./dxmt/winemetal.dll`,
+      join(windowsDir, "winemetal.dll"),
       join(system32Dir, "winemetal.dll")
     );
 
-    if (server.id.startsWith("hkrpg")) {
-      await cpIfChanged(
-        `./dxmt/nvngx.dll`,
-        resolve("./wine/lib/wine/x86_64-windows/nvngx.dll")
-      );
-      await cpIfChanged(`./dxmt/nvngx.dll`, join(system32Dir, "nvngx.dll"));
+    if (/^(hkrpg|hyg)/.test(server.id)) {
+      for (const file of architecture === "aarch64"
+        ? ["nvngx.dll", "nvapi64.dll"]
+        : ["nvngx.dll"]) {
+        await cpIfChanged(
+          join(windowsDir, file),
+          resolve(`./wine/lib/wine/${architecture}-windows/${file}`)
+        );
+        await cpIfChanged(join(windowsDir, file), join(system32Dir, file));
+      }
     }
   });
 }
 
-async function revertSharedRuntimePatch(server: Server) {
+async function revertSharedRuntimePatch(wine: Wine, server: Server) {
   await sharedRuntimeLock(async () => {
     activeSessions.delete(server.id);
     if (activeSessions.size > 0) {
@@ -83,8 +95,11 @@ async function revertSharedRuntimePatch(server: Server) {
       );
       return;
     }
+    const architecture = getDXMTArchitecture(wine);
     for (const f of DXMT_FILES) {
-      const wineLibPath = resolve(`./wine/lib/wine/x86_64-windows/${f}`);
+      const wineLibPath = resolve(
+        `./wine/lib/wine/${architecture}-windows/${f}`
+      );
       if (await fileOrDirExists(wineLibPath + ".bak")) {
         await forceMove(wineLibPath + ".bak", wineLibPath);
       }
@@ -102,6 +117,8 @@ export async function* patchProgram(
   if ((await store.getKeyOrDefault("patched", "NOTFOUND")) != "NOTFOUND") {
     return;
   }
+  // Mark before changing files so an interrupted patch is still reverted.
+  await store.setKey("patched", "1");
   if (!config.patchOff) {
     for (const file of server.patched) {
       if (file.tag === "workaround3" && config.workaround3) continue;
@@ -134,7 +151,7 @@ export async function* patchProgram(
   const syswow64Dir = join(wine.prefix, "drive_c", "windows", "syswow64");
 
   if (wine.attributes.renderBackend == "dxmt") {
-    await applySharedRuntimePatch(server, system32Dir);
+    await applySharedRuntimePatch(wine, server, system32Dir);
   }
 
   if (config.reshade && wine.attributes.renderBackend == "dxmt") {
@@ -163,8 +180,6 @@ export async function* patchProgram(
       join(syswow64Dir, "lsteamclient.dll")
     );
   }
-
-  await store.setKey("patched", "1");
 }
 
 export async function* patchRevertProgram(
@@ -201,7 +216,7 @@ export async function* patchRevertProgram(
   }
 
   if (wine.attributes.renderBackend == "dxmt") {
-    await revertSharedRuntimePatch(server);
+    await revertSharedRuntimePatch(wine, server);
   }
   if (config.reshade && wine.attributes.renderBackend == "dxmt") {
     await removeFileIfExists(join(gameDir, "dxgi.dll"));

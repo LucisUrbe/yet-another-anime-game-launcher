@@ -69,6 +69,16 @@ const { IconIcns } = require("@shockpkg/icon-encoder");
       appDistributionName = config.cli.binaryName + " ZZZ";
       config.modes.window.icon = "/src/icons/ZZZ_Bang.cr.png";
       break;
+    case "hygos":
+      includeSophon = true;
+      bundleId = config.applicationId + ".hyg.os";
+      appDistributionName = config.cli.binaryName + " PP OS";
+      break;
+    case "hygcn":
+      includeSophon = true;
+      bundleId = config.applicationId + ".hyg.cn";
+      appDistributionName = config.cli.binaryName + " PP";
+      break;
     case "unified":
       // One launcher for hk4e_cn, hkrpg_cn and nap_cn on a shared Wine.
       includeSophon = true;

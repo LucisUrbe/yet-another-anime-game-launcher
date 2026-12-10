@@ -47,7 +47,7 @@ export async function createHKRPGChannelClient({
       if (wine.attributes.renderBackend == "dxmt") {
         yield* checkAndDownloadDXMT(aria2);
       }
-      yield* checkAndDownloadJadeite(aria2);
+      yield* checkAndDownloadJadeite(aria2, wine);
       yield* launchGameProgram({
         gameDir: game.installDir(),
         wine,
