@@ -22,6 +22,7 @@ describe("scoped storage", () => {
       "config_max_framerate_custom",
       "installed_jadeite_version",
       "config_monitor_refresh_rate_custom",
+      "config_use_crossarch",
     ];
     for (const scope of ["hk4e_cn", "hkrpg_cn", "nap_cn"]) {
       for (const key of keys) expect(() => scopedKey(scope, key)).not.toThrow();

@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { Component } from "solid-js";
 import { Aria2 } from "@aria2";
@@ -43,23 +43,30 @@ export async function createUnifiedLauncher({
   locale,
   github,
   onCheckUpdate,
+  onBusyChange,
 }: {
   wine: Wine;
   aria2: Aria2;
   locale: Locale;
   github: Github;
   onCheckUpdate: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }): Promise<Component> {
   const saved = await getKeyOrDefault(ACTIVE_GAME_KEY, GAMES[0].id);
   const [activeId, setActiveId] = createSignal(
     GAMES.some(game => game.id === saved) ? saved : GAMES[0].id
   );
   const [running, setRunning] = createStore<Record<string, boolean>>({});
+  const [busy, setBusy] = createStore<Record<string, boolean>>({});
+
+  const anyGameRunning = () => GAMES.some(game => running[game.id]);
+  const anyBusy = () => GAMES.some(game => busy[game.id]);
 
   const entries: Array<UnifiedGame & { Launcher: Component }> = [];
   for (const game of GAMES) {
     const channelClient = await game.create({ wine, aria2, locale });
     const Launcher = await createLauncher({
+      aria2,
       wine,
       locale,
       github,
@@ -67,6 +74,9 @@ export async function createUnifiedLauncher({
       onCheckUpdate,
       active: () => activeId() === game.id,
       onRunningChange: value => setRunning(game.id, value),
+      onBusyChange: value => setBusy(game.id, value),
+      anyGameRunning,
+      anyBusy,
     });
     entries.push({ ...game, Launcher });
   }
@@ -77,6 +87,9 @@ export async function createUnifiedLauncher({
   }
 
   return function UnifiedLauncher() {
+    createEffect(() => onBusyChange?.(anyBusy()));
+    onCleanup(() => onBusyChange?.(false));
+
     return (
       <>
         <For each={entries}>

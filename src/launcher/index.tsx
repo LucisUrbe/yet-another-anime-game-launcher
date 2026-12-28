@@ -1,4 +1,4 @@
-import { openDir, fatal, open } from "@utils";
+import { openDir, fatal, open, addTerminationHook, errorMessage } from "@utils";
 import {
   Box,
   Button,
@@ -18,7 +18,8 @@ import {
   ProgressIndicator,
 } from "@hope-ui/solid";
 import { createIcon } from "@hope-ui/solid";
-import { Show, createEffect, createSignal } from "solid-js";
+import { Show, createEffect, createSignal, onCleanup } from "solid-js";
+import type { Aria2 } from "@aria2";
 import { Locale } from "@locale";
 import { createConfiguration } from "@config";
 import { Github } from "../github";
@@ -74,6 +75,7 @@ const IconSetting = createIcon({
 });
 
 export async function createLauncher({
+  aria2,
   wine,
   locale,
   github,
@@ -109,7 +111,11 @@ export async function createLauncher({
   onCheckUpdate,
   active = () => true,
   onRunningChange,
+  onBusyChange,
+  anyGameRunning = () => false,
+  anyBusy = () => false,
 }: {
+  aria2: Aria2;
   wine: Wine;
   locale: Locale;
   github: Github;
@@ -119,13 +125,19 @@ export async function createLauncher({
   active?: () => boolean;
   /** Reports whether this game is currently running. */
   onRunningChange?: (running: boolean) => void;
+  onBusyChange?: (busy: boolean) => void;
+  /** Whether any hosted game is currently running (unified build). */
+  anyGameRunning?: () => boolean;
+  /** Whether any hosted game currently has a busy operation (unified build). */
+  anyBusy?: () => boolean;
 }) {
   async function reportError(error: unknown) {
     if (sophon)
-      await Neutralino.os.showMessageBox("Error", String(error), "OK");
+      await Neutralino.os.showMessageBox("Error", errorMessage(error), "OK");
     else await fatal(error);
   }
   const { UI: ConfigurationUI, config } = await createConfiguration({
+    aria2,
     wine,
     locale,
     gameInstallDir: installDir,
@@ -164,10 +176,6 @@ export async function createLauncher({
       onError: sophon ? reportError : undefined,
     });
 
-    const gameRunning = () =>
-      programBusy() && statusText() === locale.get("GAME_RUNNING");
-    createEffect(() => onRunningChange?.(gameRunning()));
-
     const { isOpen, onOpen, onClose } = createDisclosure();
     const details = createDisclosure();
     const [installDialog, setInstallDialog] = createSignal<
@@ -180,6 +188,30 @@ export async function createLauncher({
       if (!videoLoaded()) return;
       if (details.isOpen() || installDialog()) video?.pause();
       else video?.play().catch(() => undefined);
+    });
+
+    const isGameRunning = () =>
+      programBusy() && statusText() === locale.get("GAME_RUNNING");
+    createEffect(() => onRunningChange?.(isGameRunning()));
+
+    createEffect(() => {
+      onBusyChange?.(programBusy());
+    });
+
+    const removeCloseHook = addTerminationHook(async forced => {
+      if (forced || !programBusy()) return true;
+      return await locale.prompt(
+        "CLOSE_LAUNCHER_CONFIRM_TITLE",
+        isGameRunning()
+          ? "CLOSE_LAUNCHER_GAME_RUNNING_DESC"
+          : "CLOSE_LAUNCHER_BUSY_DESC"
+      );
+    });
+
+    onCleanup(() => {
+      removeCloseHook();
+      onRunningChange?.(false);
+      onBusyChange?.(false);
     });
 
     async function chooseGameDirectory() {
@@ -201,7 +233,7 @@ export async function createLauncher({
         if (sophon.action()?.action === "install") {
           setInstallDialog("install");
         } else if (canPlay(sophon.action())) {
-          taskQueue.next(() => launch(config));
+          taskQueue.next(() => launch({ ...config }));
         } else {
           taskQueue.next(() => sophon.performAction());
         }
@@ -211,7 +243,7 @@ export async function createLauncher({
         if (updateRequired() == true) {
           taskQueue.next(update);
         } else {
-          taskQueue.next(() => launch(config));
+          taskQueue.next(() => launch({ ...config }));
         }
       } else {
         const selection = await selectPath();
@@ -365,7 +397,7 @@ export async function createLauncher({
                   >
                     {statusText()}
                   </h3>
-                  <Show when={gameRunning()}>
+                  <Show when={isGameRunning()}>
                     <Button
                       size="xs"
                       colorScheme="danger"
@@ -492,7 +524,7 @@ export async function createLauncher({
                     <IconButton
                       onClick={onOpen}
                       disabled={
-                        programBusy() ||
+                        (programBusy() && !isGameRunning()) ||
                         sophon?.operationRunning() ||
                         sophon?.loading()
                       }
@@ -537,9 +569,13 @@ export async function createLauncher({
             <Modal opened={isOpen()} onClose={onClose} scrollBehavior="inside">
               <ModalOverlay />
               <ConfigurationUI
+                gameRunning={isGameRunning()}
+                programBusy={programBusy()}
+                anyGameRunning={anyGameRunning()}
+                anyBusy={anyBusy()}
                 onClose={action => {
                   onClose();
-                  if (action == "check-integrity") {
+                  if (action == "check-integrity" && !programBusy()) {
                     if (sophon) setInstallDialog("verify");
                     else taskQueue.next(checkIntegrity);
                   }
