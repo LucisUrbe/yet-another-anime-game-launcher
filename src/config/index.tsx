@@ -191,6 +191,7 @@ export async function applyRecommendedSettings(options?: {
     }
 
     if (game.startsWith("hkrpg")) {
+      await store.setKey("config_steam_patch", "true");
       await store.setKey("config_block_net", isArm64Wine12 ? "false" : "true");
     }
   }

@@ -19,6 +19,7 @@ import {
 import icon from "../../../icons/March7th.cr.png";
 import createPatchOff from "./config/patch-off";
 import createBlockNet from "./config/block-net";
+import createSteamPatch from "./config/steam-patch";
 
 export async function createHKRPGChannelClient({
   server,
@@ -75,9 +76,10 @@ export async function createHKRPGChannelClient({
     async createConfig(locale: Locale, config: Partial<Config>) {
       const [PO] = await createPatchOff({ locale, config });
       const [BN] = await createBlockNet({ locale, config });
+      const [SP] = await createSteamPatch({ locale, config });
 
       return function () {
-        return ["Game Version: ", game.gameVersion(), <PO />, <BN />];
+        return ["Game Version: ", game.gameVersion(), <PO />, <BN />, <SP />];
       };
     },
   };

@@ -162,24 +162,22 @@ export async function* patchProgram(
     );
   }
 
-  if (!server.id.startsWith("hkrpg")) {
-    await cpIfChanged(
-      resolve("./sidecar/protonextras/steam64.exe"),
-      join(system32Dir, "steam.exe")
-    );
-    await cpIfChanged(
-      resolve("./sidecar/protonextras/steam32.exe"),
-      join(syswow64Dir, "steam.exe")
-    );
-    await cpIfChanged(
-      resolve("./sidecar/protonextras/lsteamclient64.dll"),
-      join(system32Dir, "lsteamclient.dll")
-    );
-    await cpIfChanged(
-      resolve("./sidecar/protonextras/lsteamclient32.dll"),
-      join(syswow64Dir, "lsteamclient.dll")
-    );
-  }
+  await cpIfChanged(
+    resolve("./sidecar/protonextras/steam64.exe"),
+    join(system32Dir, "steam.exe")
+  );
+  await cpIfChanged(
+    resolve("./sidecar/protonextras/steam32.exe"),
+    join(syswow64Dir, "steam.exe")
+  );
+  await cpIfChanged(
+    resolve("./sidecar/protonextras/lsteamclient64.dll"),
+    join(system32Dir, "lsteamclient.dll")
+  );
+  await cpIfChanged(
+    resolve("./sidecar/protonextras/lsteamclient32.dll"),
+    join(syswow64Dir, "lsteamclient.dll")
+  );
 }
 
 export async function* patchRevertProgram(

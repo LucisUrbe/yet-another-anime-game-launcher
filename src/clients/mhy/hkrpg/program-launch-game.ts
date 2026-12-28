@@ -45,12 +45,26 @@ export async function* launchGameProgram({
   await wine.setProps(config);
   if (wine.attributes.renderBackend == "dxmt") await wine.setNVExtension();
 
+  const waitForGame = config.steamPatch
+    ? `
+set _tries=0
+:wait_start
+timeout /t 1 /nobreak >nul 2>&1
+tasklist /fi "imagename eq ${gameExecutable}" 2>nul | find /i "${gameExecutable}" >nul && goto wait_exit
+set /a _tries+=1
+if %_tries% lss 15 goto wait_start
+goto :eof
+:wait_exit
+timeout /t 3 /nobreak >nul 2>&1
+tasklist /fi "imagename eq ${gameExecutable}" 2>nul | find /i "${gameExecutable}" >nul && goto wait_exit`
+    : "";
+
   const cmd = `@echo off
 cd "%~dp0"
 cd /d "${wine.toWinePath(gameDir)}"
 "${wine.toWinePath(resolve("./jadeite/jadeite.exe"))}" "${wine.toWinePath(
     join(gameDir, gameExecutable)
-  )}"`;
+  )}"${waitForGame}`;
   await writeFile(launchScriptPath(server), cmd);
   yield* patchProgram(gameDir, wine, server, config);
   const markers = instanceMarkers(wine, server, gameDir);
@@ -81,8 +95,14 @@ cd /d "${wine.toWinePath(gameDir)}"
 
     const preferredMaxFrameRate = await resolvePreferredMaxFrameRate(config);
     await wine.exec2(
-      "cmd",
-      ["/c", `${wine.toWinePath(launchScriptPath(server))}`],
+      config.steamPatch ? "C:\\windows\\system32\\steam.exe" : "cmd",
+      config.steamPatch
+        ? [
+            "C:\\windows\\system32\\cmd.exe",
+            "/c",
+            `${wine.toWinePath(launchScriptPath(server))}`,
+          ]
+        : ["/c", `${wine.toWinePath(launchScriptPath(server))}`],
       {
         MTL_HUD_ENABLED: config.metalHud ? "1" : "0",
         WINEDLLOVERRIDES: "",
