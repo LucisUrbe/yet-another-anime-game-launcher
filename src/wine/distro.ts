@@ -224,9 +224,11 @@ export async function checkWine(github: Github): Promise<WineStatus> {
       retry: false,
     };
   }
-  const defaultDistro = wine_versions.find(
-    x => x.id == DEFAULT_WINE_DISTRO_TAG
-  );
+  const defaultDistro =
+    wine_versions.find(x => x.id == DEFAULT_WINE_DISTRO_TAG) ??
+    (YAAGL_BUILTIN_WINE.some(x => x.id == DEFAULT_WINE_DISTRO_TAG)
+      ? wine_versions[0]
+      : undefined);
   if (!defaultDistro) {
     throw new Error(
       "can not find default wine version: " + DEFAULT_WINE_DISTRO_TAG

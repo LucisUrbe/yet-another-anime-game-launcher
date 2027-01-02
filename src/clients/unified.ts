@@ -5,8 +5,8 @@ import s from "../assets/Nahida.cr.png";
 import type { CreateClientOptions } from "./shared";
 
 export const DEFAULT_WINE_DISTRO_URL =
-  "https://github.com/yaagl/anime-game-wine/releases/download/wine-crossover-11.0-1-signed/wine-crossover-11.0-1-osx64-signed.tar.xz";
-export const DEFAULT_WINE_DISTRO_TAG = "11.0-1-crossover-signed-experimental";
+  "https://github.com/yaagl/anime-game-wine/releases/download/wine-12-0-rc3-alpha1/wine-12-0-rc3-arm64-v0-8-0-alpha-1.tar.xz";
+export const DEFAULT_WINE_DISTRO_TAG = "wine-12-0-rc3-arm64-v0-8-0-alpha-1";
 
 export const UPDATE_UI_IMAGE = s;
 
